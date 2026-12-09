@@ -100,6 +100,14 @@ class Logger:
 		self.log(ERROR, msg, *args)
 
 
+def err(e):
+	"""An exception as text for a log line, e.g. "OSError: 110".
+	Some MicroPython errors (e.g. onewire's OneWireError) have no message
+	and would otherwise log as a blank."""
+	msg = str(e)
+	return "%s: %s" % (type(e).__name__, msg) if msg else type(e).__name__
+
+
 _loggers = {}
 
 

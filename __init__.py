@@ -13,6 +13,7 @@
 Subpackages:
     kdmp.log      levelled logging
     kdmp.sensors  sensor drivers sharing one reading interface
+    kdmp.net      Wi-Fi and UDP senders (multicast and unicast)
 
 Nothing in this package creates pins or buses or assumes a particular
 board: callers pass in machine.Pin / machine.I2C objects.

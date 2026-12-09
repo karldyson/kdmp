@@ -33,18 +33,12 @@ Probes must be powered from VDD (3-wire). Parasite power isn't supported.
 """
 
 from kdmp.sensors.base import SensorDriver, sleep_ms
+from kdmp.log import err as _err
 
 _FAMILIES = {0x28: "ds18b20", 0x10: "ds18s20", 0x22: "ds1822"}
 _CONVERT_WAIT_MS = (500, 250)   # 750 ms in total: the 12-bit conversion time
 _POWER_ON_VALUE = 85.0          # scratchpad value before any conversion
 _RESCAN_EVERY = 10              # reads between bus searches while no probe is known
-
-
-def _err(e):
-	"""An exception as text for the log. MicroPython's onewire raises
-	OneWireError with no message, which would otherwise log as blank."""
-	msg = str(e)
-	return "%s: %s" % (type(e).__name__, msg) if msg else type(e).__name__
 
 
 def rom_id(rom):

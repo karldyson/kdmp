@@ -1,6 +1,6 @@
 # kdmp — Claude Context
 
-Reusable, board-agnostic MicroPython package (Pico/Pico 2 W, ESP32-S3, ...). Consumed by projects as a git submodule mounted at `kdmp/`; the repo root *is* the package (`import kdmp.sensors.sht3x`). Networking (Wi-Fi/UDP) will move here next.
+Reusable, board-agnostic MicroPython package (Pico/Pico 2 W, ESP32-S3, ...). Consumed by projects as a git submodule mounted at `kdmp/`; the repo root *is* the package (`import kdmp.sensors.sht3x`). It covers logging, sensor drivers and networking (Wi-Fi and UDP sending).
 
 ## Background: itk_pico
 The author's projects were originally built on itk_pico, Eugene Tkachenko's MicroPython framework for the Pico (https://www.youtube.com/@itkacher). The author's copy is at https://github.com/karldyson/itk_pico. With thanks to Eugene: itk_pico was the inspiration and the starting point for these projects.
@@ -23,6 +23,15 @@ Edits happen in a standalone clone of this repo, never in a consuming project's 
 - Name files after a sensor only when dedicated to it.
 - Keep code importable under CPython too where cheap (guarded `time.sleep_ms`/`ticks_ms`) so it can be syntax/unit-checked on a host.
 - Tabs for indentation (matches consuming projects).
+- Turn an exception into log text with `kdmp.log.err(e)`. Some MicroPython errors have no message and would otherwise log as a blank.
+
+## Networking rules (`kdmp.net`)
+- Never wait on the network without a time limit. `WiFi.connect()` always gives up after `timeout` seconds and feeds the caller's watchdog while it waits. Don't add a wait that could run past the watchdog without feeding it.
+- Find Wi-Fi failure codes by name from whichever `network.STAT_*` constants the board has. Never assume "below 0 means failed": that's only true on the Pico.
+- `send()` never raises. It logs a failure and returns False, and always closes its socket.
+- Destinations are IP addresses only, never hostnames, so a send never waits on DNS. IPv6 is used only if `socket.AF_INET6` exists.
+- On MicroPython 1.29 (Pico 2 W) an IPv6 UDP socket must be bound to `::` before `sendto`, or every send fails with `EINVAL`. The board has no IPv6 socket options, so the IPv6 multicast hop limit can't be set.
+- The board's `getaddrinfo` labels IPv6 addresses as IPv4. Don't use it to decide an address's type.
 
 ## DS18B20 notes
 - The caller passes an `onewire.OneWire` object. The driver uses MicroPython's built-in `ds18x20` module, imported inside `__init__` so the file still loads under CPython.
