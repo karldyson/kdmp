@@ -19,10 +19,16 @@ Edits happen in a standalone clone of this repo, never in a consuming project's 
 - Log via `kdmp.log.get("<name>")` with `%`-style args (lazy formatting); drivers accept an optional `log=` override.
 - Sensor drivers subclass `kdmp.sensors.base.SensorDriver`: `ids()` → list of ID strings, `read()` → list of reading dicts; `read()` never raises, omits unmeasured quantities and failed sensors. Each driver sets the class attribute `quantities` to the tuple of quantity names it measures (`temperature`, `humidity`, `co2`).
 - Shared helpers live in `sensors/base.py` (`crc8` for Sensirion parts, `sleep_ms`, `position_id`); don't duplicate them in drivers.
-- Every wait inside a driver must be short (≤500 ms) so callers can keep feeding a hardware watchdog.
+- Keep waits inside a driver short so callers can keep feeding a hardware watchdog: each sleep ≤500 ms, and about 1 s at most per `read()` call.
 - Name files after a sensor only when dedicated to it.
 - Keep code importable under CPython too where cheap (guarded `time.sleep_ms`/`ticks_ms`) so it can be syntax/unit-checked on a host.
 - Tabs for indentation (matches consuming projects).
+
+## DS18B20 notes
+- The caller passes an `onewire.OneWire` object. The driver uses MicroPython's built-in `ds18x20` module, imported inside `__init__` so the file still loads under CPython.
+- IDs are the ROM code as 16 lowercase hex digits. That's the same format itk_pico used, so consuming projects' `SENSOR` keys still match. Don't change it.
+- `read()` starts one conversion for the whole bus, then waits 750 ms (500 + 250). Never convert per probe.
+- 85.0 °C is the probe's power-on value, so it counts as a failed reading. An all-zero scratchpad passes the CRC check but means nothing answered, so it's rejected too.
 
 ## SCD4x gotchas
 - While periodic measurement is running, send **only** `read_measurement`, `get_data_ready_status`, `stop_periodic_measurement` or the ambient-pressure commands. Anything else is undefined (it looked like resets in testing). Stop first (500 ms) for everything else.
