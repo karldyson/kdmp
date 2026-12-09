@@ -11,8 +11,8 @@ Reusable MicroPython helpers that don't depend on a particular board. They are m
 | `kdmp.sensors.sht3x` | Sensirion SHT30/31/35 temperature and humidity sensors over I2C |
 | `kdmp.sensors.scd4x` | Sensirion SCD40/41/43 CO2 sensors (with their own temperature and humidity) over I2C |
 | `kdmp.sensors.ds18b20` | DS18B20 temperature probes (also DS18S20 and DS1822) on a 1-Wire bus |
-
-Networking (Wi-Fi, UDP) is planned.
+| `kdmp.net.wifi` | Wi-Fi connect and reconnect, always with a time limit, feeding a watchdog while it waits |
+| `kdmp.net.udp` | UDP senders: `Multicast` to a group, `Unicast` to one host, over IPv4 or IPv6 |
 
 ## Rules
 
@@ -93,6 +93,44 @@ probes.read()  # [{"sensor": "28ff641e8016043c", "model": "ds18b20", "temperatur
   - The other probes still report.
 - **No probes found:** `read()` returns `[]` and searches the bus again every 10th call, so a probe plugged in later is picked up without a reboot.
 - **Wiring:** each probe needs its own power wire (VDD). Parasite power (two wires) isn't supported. The data line needs a pull-up resistor to 3.3 V, typically 4.7 kΩ.
+
+## Networking
+
+### Wi-Fi
+
+```python
+from kdmp.net.wifi import WiFi
+wifi = WiFi()
+while not wifi.connect(ssid, psk, timeout=30, wdt=wdt):   # wdt may be None
+    time.sleep(5)
+# then, once per main-loop pass:
+wifi.try_reconnect_if_lost(timeout=30, wdt=wdt)
+```
+
+- **Always gives up.** `connect()` returns False after `timeout` seconds, and feeds the watchdog while it waits. A unit with no Wi-Fi keeps running instead of hanging.
+- **Fails fast on a definite error,** such as a wrong password. If the network can't be found yet, it asks again every 5 seconds until the time is up.
+- **Backs off after failed reconnects:** it waits 10 s, then 20 s, 40 s and so on, up to 5 minutes, before trying again. Calls in between return False straight away.
+- **Works on the Pico W and the ESP32.** Their status codes differ, so failure codes are looked up by name.
+- `ip()` gives the IPv4 address, `ipv6()` the IPv6 addresses, and `mac()` the MAC address. The addresses are logged when it connects. IPv6 addresses often arrive a few seconds later, so `try_reconnect_if_lost()` logs them again whenever they change.
+
+### UDP senders
+
+```python
+from kdmp.net.udp import Multicast, Unicast
+senders = [
+    Multicast("239.0.0.1", 11235),           # ttl=1 by default: this network only
+    Unicast("192.0.2.10", 11235),
+    Unicast("2001:db8::10", 11235),          # IPv6 works too, where the board supports it
+]
+for s in senders:
+    s.send('{"type": "reading", ...}')       # str or bytes; returns True or False
+```
+
+- **IP addresses only.** A hostname is refused, so a send never waits on a DNS lookup.
+- **IPv6** works if the board supports it. The Pico 2 W does with MicroPython 1.29. On a board without it, an IPv6 address is refused.
+- **Bad settings fail early.** A hostname, a mistyped address, a port outside 1–65535, or a multicast group that isn't a multicast address raises `ValueError` when you create the sender. Catch it, log it, and skip that destination.
+- **`send()` never raises.** A failure is logged and returns False. Each send opens a socket and always closes it.
+- **`ttl`** sets how many routers a multicast packet may cross. It only applies to IPv4; the board can't set it for IPv6.
 
 ## Acknowledgements
 
