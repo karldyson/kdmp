@@ -10,6 +10,7 @@ Reusable MicroPython helpers that don't depend on a particular board. They are m
 | `kdmp.sensors.base` | The driver interface that every sensor implements, plus shared helpers |
 | `kdmp.sensors.sht3x` | Sensirion SHT30/31/35 temperature and humidity sensors over I2C |
 | `kdmp.sensors.scd4x` | Sensirion SCD40/41/43 CO2 sensors (with their own temperature and humidity) over I2C |
+| `kdmp.sensors.ds18b20` | DS18B20 temperature probes (also DS18S20 and DS1822) on a 1-Wire bus |
 
 Networking (Wi-Fi, UDP) is planned.
 
@@ -71,6 +72,27 @@ scd.read()  # [{"sensor": "1cab65073b57", "model": "scd41", "co2": 465, "tempera
 - **Self-healing:** after 3 failed reads in a row (I/O error or CRC failure) the driver re-runs its init. If that fails it logs an error and retries every 10th read. A sensor left in a bad state may need a **full power cycle**: a MicroPython soft reset doesn't remove its power.
 - **Temperature:** in periodic mode it has been seen reading about 4 °C higher than single-shot on the same sensor, probably from self-heating or a nearby board. Prefer another sensor for room temperature unless you've calibrated it.
 - Init takes about 500 ms (it has to stop periodic measurement first). The self-test command (10 s) is never used.
+
+### DS18B20
+
+```python
+from machine import Pin
+from onewire import OneWire
+from kdmp.sensors.ds18b20 import DS18B20
+probes = DS18B20(OneWire(Pin(15)))
+probes.read()  # [{"sensor": "28ff641e8016043c", "model": "ds18b20", "temperature": 21.4375}, ...]
+```
+
+- **One driver per bus.** It finds every probe on the pin at init, and `read()` returns one reading for each.
+- **ID:** the probe's 64-bit ROM code, as 16 hex digits.
+- **Model:** from the ROM code's first byte: `ds18b20`, `ds18s20` or `ds1822`.
+- **Reading:** `read()` tells every probe to measure at once, waits 750 ms (the time a 12-bit reading takes), then collects the results. So it takes about 0.75 s however many probes there are.
+- **Bad readings are left out:**
+  - On an I/O error, CRC failure or empty reply, the driver tries that probe once more, then skips it.
+  - 85.0 °C is the value a probe holds before it has measured anything, for example just after it lost power, so it's skipped too. A real 85 °C would be skipped as well.
+  - The other probes still report.
+- **No probes found:** `read()` returns `[]` and searches the bus again every 10th call, so a probe plugged in later is picked up without a reboot.
+- **Wiring:** each probe needs its own power wire (VDD). Parasite power (two wires) isn't supported. The data line needs a pull-up resistor to 3.3 V, typically 4.7 kΩ.
 
 ## Acknowledgements
 
