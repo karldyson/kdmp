@@ -11,7 +11,7 @@
 """kdmp: board-agnostic MicroPython helpers (Pico, ESP32, ...).
 
 Subpackages:
-    kdmp.log      levelled logging
+    kdmp.log      levelled logging, with an optional log file
     kdmp.sensors  sensor drivers sharing one reading interface
     kdmp.net      Wi-Fi and UDP senders (multicast and unicast)
 

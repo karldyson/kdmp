@@ -4,6 +4,21 @@ All notable changes to kdmp.
 
 Releases are tagged `vX.Y.Z`. Below 1.0.0, a minor version can change the API. Consuming projects pin kdmp by submodule commit, which should be a tagged release.
 
+## [0.5.0] - 2026-12-11
+
+### Fixed
+- **SCD4x: a sensor that stops measuring is now detected and recovered.** Before, if the sensor dropped out of periodic measurement, the driver got "no new data" for ever. It treated that as normal, never re-initialised, and logged nothing above debug. Now, no good reading for longer than `stall_timeout_s` (default 15 s) counts as trouble, the same as NACKs and CRC errors. Each recovery attempt goes one step further: restart, restart, `reinit`, then `power_down`/`wake_up` (SCD41/43 only). After that it repeats the deepest step, with gaps doubling from 1 minute up to 1 hour. Each step is logged at warning, with the raw data-ready status word and the seconds since the last data.
+
+### Added
+- `SensorDriver.events()`: what happened to a sensor since the last call, as a list of dicts. The SCD4x driver reports `stall`, `attempt`, `failed` and `recovered`. The list is capped at 16 events.
+- `kdmp.log.set_file()`: also write warnings and errors to a file on flash. The file is opened and closed for each line, and rotated to `.1` at about 8 KB.
+- `Logger.record()`: a line that always goes to the log file, whatever the level. The SCD4x driver uses it to record each setup step's result at boot and at every recovery attempt.
+- SCD4x: new `stall_timeout_s=` argument.
+
+### Changed
+- SCD4x: the old rule ("re-init after 3 failed reads, then every 10th") is replaced by the time-based rule above. A read failure is now warned once per run of failures, not on every read.
+- SCD4x: the setup results (stop, serial, variant, offset, altitude, start) are now one `record()` line, instead of separate info and debug lines.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added
@@ -56,6 +71,7 @@ Initial release.
 - `kdmp.sensors.base`: `SensorDriver` interface (`ids()`, `read()`) and `position_id()`.
 - `kdmp.sensors.sht3x`: Sensirion SHT30/31/35 temperature and humidity driver.
 
+[0.5.0]: https://github.com/karldyson/kdmp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/karldyson/kdmp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/karldyson/kdmp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/karldyson/kdmp/compare/v0.1.0...v0.2.0

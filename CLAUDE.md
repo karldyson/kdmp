@@ -18,6 +18,8 @@ Edits happen in a standalone clone of this repo, never in a consuming project's 
 - Never import `itk_pico`.
 - Log via `kdmp.log.get("<name>")` with `%`-style args (lazy formatting); drivers accept an optional `log=` override.
 - Sensor drivers subclass `kdmp.sensors.base.SensorDriver`: `ids()` → list of ID strings, `read()` → list of reading dicts; `read()` never raises, omits unmeasured quantities and failed sensors. Each driver sets the class attribute `quantities` to the tuple of quantity names it measures (`temperature`, `humidity`, `co2`).
+- A driver reports what happened to a sensor (stalls, recoveries) by queueing events with `self._event(event, sensor_id, **fields)`. Callers drain them with `events()` after each `read()`. The queue is capped at 16. Keep event fields to JSON-friendly types (str, int, bool, None), because callers send them as packets.
+- `kdmp.log` can also write to a file (`set_file()`). Only warnings and above, plus `record()` lines, go to it, so normal running doesn't wear the flash. Use `record()` for evidence that must survive whatever the log level, such as a sensor's setup results. Keep it to about one line per event, not one per step.
 - Shared helpers live in `sensors/base.py` (`crc8` for Sensirion parts, `sleep_ms`, `position_id`); don't duplicate them in drivers.
 - Keep waits inside a driver short so callers can keep feeding a hardware watchdog: each sleep ≤500 ms, and about 1 s at most per `read()` call.
 - Name files after a sensor only when dedicated to it.
@@ -44,7 +46,10 @@ Edits happen in a standalone clone of this repo, never in a consuming project's 
 - Never send a command while the previous one is still executing; respect each command's wait time.
 - Never run `perform_self_test` (10 s) in the driver; it would trip a caller's watchdog.
 - Don't call `persist_settings`: offset/altitude are written to RAM at each init.
-- A sensor in an odd state may NACK everything until fully power-cycled; a soft reset doesn't power it down. The driver re-inits after 3 failures, then every 10th, and logs an error saying so.
+- A sensor can drop out of periodic measurement and then answer "data not ready" for ever, with no I2C error. Never treat "not ready" as harmless indefinitely: the driver counts trouble by **time without a good reading** (`stall_timeout_s`, default 15 s, over at least 2 bad reads), not by exceptions. Stalls, NACKs and CRC errors share one recovery ladder: restart, restart, `reinit`, `power_down`/`wake_up` (SCD41/43 only), then the deepest step again with gaps doubling from 1 min to 1 hour. Each step is a warning and an event.
+- `reinit` (0x3646) and `power_down` (0x36E0) are idle-only, so stop first. The sensor never ACKs `wake_up` (0x36F6); confirm it woke by reading the serial number. Timings: reinit 30 ms plus 30 ms soft-reset time, wake_up 30 ms (datasheet v1.7, April 2025). Measured on a Pico 2 W, a whole attempt takes about 520 ms (restart) to 615 ms (reinit), plus the log-file write. The datasheets from before 2023 give older, wrong timings; don't use them.
+- A sensor in an odd state may NACK everything until fully power-cycled; a soft reset doesn't power it down. If the whole ladder fails, the driver logs an error saying so.
+- The data-ready word reads `0x8000` while measuring between readings, and `0x0000` after a sensor dropped out. That's seen in testing; bit 15 isn't documented. Log it as it is, and never base logic on it.
 
 ## Machine-specific notes (private, not committed)
 
