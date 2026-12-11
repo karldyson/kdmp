@@ -27,12 +27,23 @@ bus with N probes), so:
 - ``quantities`` (class attribute) is a tuple of the quantity names the
   driver measures, so callers know what a sensor provides before any
   read (e.g. to check which sensor supplies which value).
+- ``events()`` returns, and clears, what happened to the sensor since
+  the last call (e.g. a stall and its recovery), one dict per event:
+
+      {"event": "attempt", "sensor": "1cab65073b57", "model": "scd41",
+       "action": "reinit", "attempt": 3, "ok": True, ...}
+
+  Call it after each ``read()`` and pass the events on (e.g. as UDP
+  packets). Most drivers have none. The list is capped, so a caller
+  that never calls ``events()`` doesn't run out of memory.
 
 Drivers take bus/pin objects from the caller and never create them.
 """
 
 import time
 from kdmp import log as _logmod
+
+_MAX_EVENTS = 16
 
 
 class SensorDriver:
@@ -41,12 +52,28 @@ class SensorDriver:
 
 	def __init__(self, log=None):
 		self.log = log if log is not None else _logmod.get(self.model)
+		self._events = []
 
 	def ids(self):
 		return []
 
 	def read(self):
 		return []
+
+	def events(self):
+		"""Events since the last call (oldest first); clears the list."""
+		ev = self._events
+		self._events = []
+		return ev
+
+	def _event(self, event, sensor, **fields):
+		"""Queue an event; the oldest is dropped when the list is full."""
+		fields["event"] = event
+		fields["sensor"] = sensor
+		fields["model"] = self.model
+		if len(self._events) >= _MAX_EVENTS:
+			self._events.pop(0)
+		self._events.append(fields)
 
 
 def position_id(bus, addr):
